@@ -1,0 +1,70 @@
+# =====================================================================
+# Step 1 - self-supervised pre-training: settings shared by both encoders
+#   gray.yaml : grayscale encoder (masked modelling + DINO + iBOT + KoLeo + OCT physics + descriptors + tube maps + temporal)
+#   prgb.yaml : pseudo-RGB encoder (masked modelling + DINO + engineered-structure targets + temporal)
+# Each file only states what differs (_base_ inheritance); override from the command line with --set key=value.
+# =====================================================================
+output_root: runs/ssl          # each run writes to runs/ssl/<name>/
+seed: 0
+device: cuda
+
+data:
+  manifest: data/manifest.csv
+  gray_root: data/DS_singleChannel
+  prgb_root: data/DS_threeChannels
+  source: memmap                  # png | memmap  (memmap = run scripts/01_pack_cache.py first; much faster on Windows)
+  memmap_gray: data/cache/gray_u8.npy
+  memmap_prgb: data/cache/prgb_u8.npy
+  svd_targets: data/cache/svd_targets.npy
+  images_per_epoch: null       # null = all ~225k B-scans per epoch; set e.g. 60000 for shorter epochs
+
+model:                         # ViT-S/16 over 128x256 -> 8 x 16 = 128 tokens
+  img_size: [128, 256]
+  patch: 16
+  dim: 384
+  depth: 12
+  heads: 6
+  mlp_ratio: 4.0
+  drop_path: 0.1
+  grad_checkpointing: false     # true = ~40% less GPU memory, ~25% slower (use if CUDA OOM)
+
+mae_decoder:                   # asymmetric decoder, discarded after pre-training
+  dim: 256
+  depth: 4
+  heads: 8
+
+dino:
+  out_dim: 4096                # prototypes
+  hidden: 1024
+  bottleneck: 256
+  student_temp: 0.1
+  warmup_teacher_temp: 0.04
+  teacher_temp: 0.07
+  teacher_temp_warmup_epochs: 30
+  center_momentum: 0.9
+  momentum_start: 0.996        # EMA teacher, cosine -> 1.0
+  momentum_end: 1.0
+  freeze_last_layer_epochs: 1
+  entropy_weight: 0.05         # mean-entropy regulariser (small-cohort collapse guard); 0 = off
+
+masking:
+  ratio_start: 0.30            # mask ratio ramps 30% -> 60% over the first ramp_epochs
+  ratio_end: 0.60
+  ramp_epochs: 50
+
+train:
+  epochs: 100                  # paper: 400 on an A100 (~2-3 days). 100 is a practical start on one consumer GPU
+  batch_size: 96               # paper: 256. Fits a 12 GB GPU in bf16; on OOM lower it or set model.grad_checkpointing
+  lr: 5.0e-4                   # base LR for batch 256 (scaled linearly with batch_size when scale_lr)
+  scale_lr: true
+  min_lr: 1.0e-6
+  warmup_epochs: 10
+  weight_decay: 0.04
+  clip_grad: 3.0
+  amp: bf16                    # bf16 | fp16 | none
+  num_workers: 6               # Windows: 4-8; set 0 to debug
+  log_every: 50
+  save_every: 10               # encoder snapshot every N epochs (checkpoints/encoder_epXXX.pth)
+  resume: true                 # restart automatically from checkpoints/last.pth
+  checkpoint_every_steps: 500  # also save last.pth inside an epoch -> a crash loses at most this many steps (0 = off)
+  pin_memory: false            # false avoids the pinned-memory abort seen after GPU faults on Windows

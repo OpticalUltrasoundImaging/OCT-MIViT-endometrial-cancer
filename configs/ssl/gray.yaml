@@ -1,0 +1,78 @@
+# Grayscale encoder (final: PhysSSL v2). Masked modelling + self-distillation + OCT-physics, morphometric-descriptor,
+# iBOT, KoLeo, tube-map and temporal objectives.   python scripts/10_train_ssl.py --config configs/ssl/gray.yaml
+_base_: base.yaml
+name: gray_physssl_v2
+branch: gray
+
+aug:
+  weak:                        # teacher / target view: only a tiny gain change
+    gain_sigma: 0.02
+  strong:
+    axial_offset_px: 16        # paper: +-64 px at native depth sampling; our B-scans are only 128 px deep
+    axial_offset_p: 0.8
+    axial_fill: 0.0
+    gain_sigma: 0.05           # attenuation-preserving gain = constant shift of log-intensity
+    psf_sigma_z_max: 2.0
+    psf_p: 0.8
+    motion_sigma_x_max: 2.0
+    motion_p: 0.3
+    noise_sigma0: [0.01, 0.08] # sigma(z) = sigma0 * (1 + gamma z/H)
+    noise_gamma: 1.0
+    noise_p: 0.8
+    warp_max_frac: 0.05        # lateral B-spline warp, <= 5% of width
+    warp_p: 0.5
+
+masking:                       # axially structured masking mixture
+  p_random: 0.50
+  p_stripe: 0.25               # contiguous depth stripe
+  p_aline: 0.25                # full A-line (column) dropout
+  norm_pix: true               # per-patch normalised log-intensity targets
+
+physics:
+  n_alines: 64                 # attenuation targets on 64 A-line groups (multiple of 16)
+  n_depth: 64                  # depth-profile bins (multiple of 8)
+  smooth_sigma: 2.0
+  surface_frac: 0.5            # surface = first depth above 50% of the column maximum
+  band_skip_px: 4
+  band_len_px: 48              # viable tissue band used for the Beer-Lambert fit
+  min_points: 12
+  tissue_min: 0.15
+  huber_iters: 2
+  dynamic_range_db: 40.0       # PNG [0,1] log scale -> linear intensity for ENL
+  contrast_scale: 10.0
+
+descriptors:
+  dim: 23                      # number of columns in data/cache/descriptors.npy
+
+ibot:
+  out_dim: 2048
+  hidden: 1024
+  bottleneck: 256
+  student_temp: 0.1
+  center_momentum: 0.9
+
+tube:
+  target_down: 4
+  pos_weight: 4.0
+  pos_thresh: 0.25
+
+temporal:
+  dim: 256
+  tau: 0.2
+  max_frames: 20               # positives = B-scans up to 20 frames apart in the same volume
+
+dino:
+  entropy_weight: 0.0          # replaced by KoLeo
+
+loss:
+  att: 1.0                     # weights inside L_phys (attenuation, speckle, depth profile)
+  spk: 1.0
+  prof: 1.0
+  mae: 1.0
+  dino: 1.0
+  phys: 0.5
+  desc: 1.0                    # [class] -> gland crowding / size / orientation / stroma / attenuation stats
+  ibot: 1.0                  
+  koleo: 0.1                 
+  tube: 0.5                    # grayscale -> F, G structure maps
+  temp: 0.2                  

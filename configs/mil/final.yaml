@@ -1,0 +1,35 @@
+# =====================================================================================
+# Final model: WinMIL, early fusion of the two SSL encoders, 32-B-scan windows
+#   python scripts/30_run_winmil.py --config configs/mil/final.yaml
+#   python scripts/31_evaluate.py --run runs/winmil/final_W32_concat_BRAU
+# Any value can be changed from the command line, e.g. --set window=64 name=W64_concat_BRAU
+# =====================================================================================
+name: final_W32_concat_BRAU
+output_root: runs/winmil
+
+data:
+  bags_root: bags
+  # per-B-scan [CLS] embeddings, concatenated per B-scan (early fusion): 384 + 384 = 768-d
+  embedding_sets: [gray_physssl_v2_cls, prgb_structssl_v1_cls]
+
+windows:
+  window: 32               # consecutive B-scans per instance (~0.8 mm of pull-back at 25 um per B-scan)
+  stride: 16               # default window // 2
+
+clinical:
+  use: true
+  csv: data/patient_metadata.csv
+  # short codes: P parity  M menopause  B BMI  R prior invasive procedure  G progestin  U uterine length  A age
+  features: [B, R, A, U]
+  weight: 3.0              # z-scored values (training fold) are multiplied by this before being appended to each window
+  scaling: zscore
+  binary: keep
+
+model:
+  aggregation: top25       # aspect score = mean of the top 25% window scores (top25 | max | mean)
+  c_grid: [0.0003, 0.001, 0.003, 0.01, 0.03]   # inverse L2 strengths; calibrated predictions are averaged
+  inner_folds: 4           # inner specimen-grouped CV for Platt calibration
+
+protocol:
+  seeds: [0, 1, 2, 3, 4]   # each seed = one full leave-one-specimen-out run; final = mean over seeds
+  n_jobs: 1                # parallel outer folds (results do not depend on it)

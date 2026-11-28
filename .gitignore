@@ -1,35 +1,8 @@
-# Python
 __pycache__/
 *.pyc
-*.pyo
-*.pyd
-
-# environments
-env/
-venv/
-.env
-
-# notebook checkpoints
-.ipynb_checkpoints
-*.ipynb_checkpoints
-
-# data & outputs
 data/
+bags/
 runs/
-checkpoints/
-*.pt
-*.pth
-*.npy
-
-# OS
-.DS_Store
-.vscode/
-.idea/
-
-# Logs
-/logs/
-/logs/*
-/model_state_dict_logs/
-
-# Temporary data files
-artifacts/
+!data/.gitkeep
+!bags/.gitkeep
+!runs/.gitkeep

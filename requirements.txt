@@ -1,0 +1,14 @@
+# Install PyTorch with CUDA first (https://pytorch.org), e.g.
+#   pip install torch --index-url https://download.pytorch.org/whl/cu124
+# PyTorch is needed for SSL pre-training, embedding extraction and the baseline comparison only;
+# the WinMIL model itself (scripts/30-32) runs on CPU with numpy / scikit-learn.
+torch>=2.1
+numpy
+pandas
+scipy
+scikit-learn
+joblib
+pillow
+pyyaml
+tqdm
+matplotlib
